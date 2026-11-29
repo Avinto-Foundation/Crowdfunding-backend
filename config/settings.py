@@ -139,3 +139,5 @@ REST_FRAMEWORK = {
 }
 
 CORS_ALLOW_ALL_ORIGINS = True  
+
+GOOGLE_CLIENT_ID = "1093195261046-hn25684tb1uu1fpd60uclrt8g8csdq4r.apps.googleusercontent.com"
