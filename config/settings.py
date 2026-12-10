@@ -147,3 +147,10 @@ GOOGLE_CLIENT_ID = "1093195261046-hn25684tb1uu1fpd60uclrt8g8csdq4r.apps.googleus
 # Media files (uploaded by users, e.g. KYC photos)
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+MAILERS = {
+    'default': {
+        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    },
+}
+DEFAULT_FROM_EMAIL = "FundSpark <noreply@fundspark.com>"
