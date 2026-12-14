@@ -1,4 +1,14 @@
-from django.test import TestCase
+# API tests for post /api/kyc/submit/ and get /api/kyc/me/. 
+
+import base64
+import tempfile
+
+from django.test import TestCase,override_settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+
+from rest_framework.test import APIClient
+
 
 from accounts.models import User
 from kyc.models import KYCVerification
@@ -101,3 +111,74 @@ class KYCModelTests(TestCase):
         """A new KYC has an empty rejection_reason."""
         kyc = KYCVerification.objects.create(user=self.individual)
         self.assertEqual(kyc.rejection_reason, "")
+
+
+
+# API tests for POST /api/kyc/submit/ and GET /api/kyc/me/
+
+
+# A tiny 1x1 PNG — the API only accepts real image files
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
+
+
+def photo(name="id.png"):
+    return SimpleUploadedFile(name, TINY_PNG, content_type="image/png")
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class KYCAPITests(TestCase):
+    """Six simple tests for the two KYC API endpoints."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            email="sara@test.com",
+            password="Test12345",
+            full_name="Sara Test",
+            role="individual",
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def data(self):
+        return {"id_number": "12-345-67", "id_photo": photo()}
+
+    def test_submit_creates_kyc(self):
+        response = self.client.post("/api/kyc/submit/", self.data(), format="multipart")
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(KYCVerification.objects.filter(user=self.user).exists())
+
+    def test_submit_without_fields_fails(self):
+        response = self.client.post("/api/kyc/submit/", {}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_cannot_submit_twice_while_pending(self):
+        KYCVerification.objects.create(user=self.user, id_photo=photo(), id_number="1")
+        response = self.client.post("/api/kyc/submit/", self.data(), format="multipart")
+        self.assertEqual(response.status_code, 400)
+
+    def test_rejected_user_can_resubmit(self):
+        KYCVerification.objects.create(
+            user=self.user,
+            status=KYCVerification.Status.REJECTED,
+            rejection_reason="Blurry photo",
+            id_photo=photo(),
+            id_number="1",
+        )
+        response = self.client.post("/api/kyc/submit/", self.data(), format="multipart")
+        self.assertEqual(response.status_code, 200)
+        kyc = KYCVerification.objects.get(user=self.user)
+        self.assertEqual(kyc.status, KYCVerification.Status.PENDING)
+        self.assertEqual(kyc.rejection_reason, "")
+
+    def test_me_returns_my_kyc(self):
+        KYCVerification.objects.create(user=self.user, id_photo=photo(), id_number="1")
+        response = self.client.get("/api/kyc/me/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "pending")
+
+    def test_endpoints_need_login(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.get("/api/kyc/me/")
+        self.assertEqual(response.status_code, 401)
