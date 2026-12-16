@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'accounts',
     'core',
     'kyc',
+    'campaigns',
 ]
 
 MIDDLEWARE = [
