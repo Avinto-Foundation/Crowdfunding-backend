@@ -1,5 +1,11 @@
 from django.contrib import admin
-from .models import Campaign
+from .models import Campaign , RewardTier
+
+class RewardTierInline(admin.TabularInline):
+    """Edit a campaign's reward tiers right on the campaign page."""
+
+    model = RewardTier
+    extra = 1
 
 
 @admin.register(Campaign)
@@ -10,4 +16,5 @@ class CampaignAdmin(admin.ModelAdmin):
                     "status", "is_locked", "deadline")
     list_filter = ("status", "category", "funding_model")
     search_fields = ("title", "organiser__email")
-    readonly_fields = ("is_locked", "created_at", "updated_at")
+    readonly_fields = ("is_locked", "created_at", "updated_at")   
+    inlines = [RewardTierInline]

@@ -21,6 +21,6 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include('accounts.urls')),
         path('api/kyc/', include('kyc.urls')),
-
+    path("api/", include("campaigns.urls")),
 ]
     
