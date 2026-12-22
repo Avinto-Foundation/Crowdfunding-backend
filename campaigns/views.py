@@ -104,3 +104,14 @@ def campaign_submit(request, pk):
     campaign.status = "pending"
     campaign.save(update_fields=["status"])
     return Response(CampaignDetailSerializer(campaign).data)
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def my_campaigns(request):
+    campaigns = Campaign.objects.filter(
+        organiser=request.user
+    ).order_by("-created_at")
+
+    return Response(
+        CampaignDetailSerializer(campaigns, many=True).data
+    )
