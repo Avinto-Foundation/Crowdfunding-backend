@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.db.models import Sum
 from rest_framework import serializers
 
 from .models import Campaign, RewardTier
@@ -12,8 +13,7 @@ class RewardTierSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = RewardTier
-        fields = ("id", "name", "description", "amount",
-                  "quantity_total", "left")
+        fields = ("id", "name", "description", "amount", "quantity_total", "left")
 
 
 class CampaignListSerializer(serializers.ModelSerializer):
@@ -21,10 +21,31 @@ class CampaignListSerializer(serializers.ModelSerializer):
 
     organiser_email = serializers.CharField(source="organiser.email", read_only=True)
 
+    raised = serializers.SerializerMethodField()
+    donors = serializers.SerializerMethodField()
+
     class Meta:
         model = Campaign
-        fields = ("id", "title", "category", "funding_model", "goal_amount",
-                  "deadline", "cover_image", "organiser_email")
+        fields = (
+            "id",
+            "title",
+            "category",
+            "funding_model",
+            "goal_amount",
+            "deadline",
+            "cover_image",
+            "organiser_email",
+            "raised",
+            "donors",
+        )
+
+    def get_raised(self, obj):
+        total = obj.donations.aggregate(total=Sum("amount"))["total"]
+
+        return float(total or 0)
+
+    def get_donors(self, obj):
+        return obj.donations.values("email").distinct().count()
 
 
 class CampaignDetailSerializer(serializers.ModelSerializer):
@@ -33,12 +54,37 @@ class CampaignDetailSerializer(serializers.ModelSerializer):
     organiser_email = serializers.CharField(source="organiser.email", read_only=True)
     reward_tiers = RewardTierSerializer(many=True, read_only=True)
 
+    raised = serializers.SerializerMethodField()
+    donors = serializers.SerializerMethodField()
+
     class Meta:
         model = Campaign
-        fields = ("id", "title", "story", "category", "funding_model",
-                  "goal_amount", "deadline", "cover_image", "status",
-                  "rejection_reason", "is_locked", "organiser_email",
-                  "reward_tiers", "created_at")
+        fields = (
+            "id",
+            "title",
+            "story",
+            "category",
+            "funding_model",
+            "goal_amount",
+            "deadline",
+            "cover_image",
+            "status",
+            "rejection_reason",
+            "is_locked",
+            "organiser_email",
+            "reward_tiers",
+            "created_at",
+            "raised",
+            "donors",
+        )
+
+    def get_raised(self, obj):
+        total = obj.donations.aggregate(total=Sum("amount"))["total"]
+
+        return float(total or 0)
+
+    def get_donors(self, obj):
+        return obj.donations.values("email").distinct().count()
 
 
 class CampaignWriteSerializer(serializers.ModelSerializer):
@@ -46,8 +92,15 @@ class CampaignWriteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Campaign
-        fields = ("title", "story", "category", "funding_model",
-                  "goal_amount", "deadline", "cover_image")
+        fields = (
+            "title",
+            "story",
+            "category",
+            "funding_model",
+            "goal_amount",
+            "deadline",
+            "cover_image",
+        )
 
     def validate_goal_amount(self, value):
         """The goal must be a positive NPR amount."""
