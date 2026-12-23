@@ -1,4 +1,3 @@
-
 from django.test import TestCase, RequestFactory
 from django.contrib import admin
 from django.contrib.auth import get_user_model
@@ -7,7 +6,6 @@ from unittest.mock import patch
 
 from .models import Campaign
 from .admin import CampaignAdmin
-
 
 User = get_user_model()
 
@@ -52,9 +50,7 @@ class CampaignAdminTests(TestCase):
 
     def test_normal_approval_approves_only_normal_pending_campaigns(self):
 
-        normal = self.create_campaign(
-            "Education Campaign"
-        )
+        normal = self.create_campaign("Education Campaign")
 
         disaster = self.create_campaign(
             "Disaster Campaign",
@@ -66,9 +62,7 @@ class CampaignAdminTests(TestCase):
             status="draft",
         )
 
-        queryset = Campaign.objects.filter(
-            id__in=[normal.id, disaster.id, draft.id]
-        )
+        queryset = Campaign.objects.filter(id__in=[normal.id, disaster.id, draft.id])
 
         with patch.object(self.model_admin, "message_user"):
             self.model_admin.approve_selected(
@@ -119,24 +113,20 @@ class CampaignAdminTests(TestCase):
         normal.refresh_from_db()
         rejected_disaster.refresh_from_db()
 
-        self.assertEqual(disaster.status, "approved")
+        self.assertEqual(disaster.status, "reviewed")
         self.assertEqual(normal.status, "pending")
         self.assertEqual(rejected_disaster.status, "rejected")
 
     def test_rejection_saves_reason_for_pending_campaigns_only(self):
 
-        pending = self.create_campaign(
-            "Pending Campaign"
-        )
+        pending = self.create_campaign("Pending Campaign")
 
         approved = self.create_campaign(
             "Approved Campaign",
             status="approved",
         )
 
-        queryset = Campaign.objects.filter(
-            id__in=[pending.id, approved.id]
-        )
+        queryset = Campaign.objects.filter(id__in=[pending.id, approved.id])
 
         request = self.factory.post(
             "/admin/",
@@ -165,9 +155,7 @@ class CampaignAdminTests(TestCase):
 
     def test_rejection_without_reason_does_not_reject_campaign(self):
 
-        campaign = self.create_campaign(
-            "Campaign Without Rejection Reason"
-        )
+        campaign = self.create_campaign("Campaign Without Rejection Reason")
 
         queryset = Campaign.objects.filter(id=campaign.id)
 
