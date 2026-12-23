@@ -1,12 +1,17 @@
+from django.db.migrations import serializer
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
+from urllib3 import request
 
 from .models import Campaign
-from .serializers import (CampaignDetailSerializer, CampaignListSerializer,
-                          CampaignWriteSerializer)
+from .serializers import (
+    CampaignDetailSerializer,
+    CampaignListSerializer,
+    CampaignWriteSerializer,
+)
 
 
 def kyc_is_approved(user):
@@ -52,7 +57,10 @@ def campaign_list_create(request):
 
     serializer = CampaignWriteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    campaign = serializer.save(organiser=request.user)
+    campaign = serializer.save(
+        organiser=request.user,
+        is_disaster_relief=(serializer.validated_data["category"] == "disaster_relief"),
+    )
     return Response(CampaignDetailSerializer(campaign).data, status=201)
 
 
@@ -85,7 +93,14 @@ def campaign_detail(request, pk):
 
     serializer = CampaignWriteSerializer(campaign, data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
-    serializer.save()
+    campaign = serializer.save(
+        organiser=request.user,
+        is_disaster_relief=(
+            serializer.validated_data.get("category", campaign.category)
+            == "disaster_relief"
+        ),
+    )
+
     return Response(CampaignDetailSerializer(campaign).data)
 
 
@@ -105,13 +120,10 @@ def campaign_submit(request, pk):
     campaign.save(update_fields=["status"])
     return Response(CampaignDetailSerializer(campaign).data)
 
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def my_campaigns(request):
-    campaigns = Campaign.objects.filter(
-        organiser=request.user
-    ).order_by("-created_at")
+    campaigns = Campaign.objects.filter(organiser=request.user).order_by("-created_at")
 
-    return Response(
-        CampaignDetailSerializer(campaigns, many=True).data
-    )
+    return Response(CampaignDetailSerializer(campaigns, many=True).data)

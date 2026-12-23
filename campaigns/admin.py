@@ -1,4 +1,3 @@
-
 from django.contrib import admin, messages
 from django import forms
 from django.shortcuts import render
@@ -52,6 +51,7 @@ class CampaignAdmin(admin.ModelAdmin):
     actions = [
         "approve_selected",
         "approve_disaster_relief",
+        "final_approve_disaster_relief",
         "reject_selected",
     ]
 
@@ -89,13 +89,31 @@ class CampaignAdmin(admin.ModelAdmin):
         )
 
         done = pending.update(
-            status="approved",
+            status="reviewed",
             rejection_reason="",
         )
 
         self.message_user(
             request,
             f"{done} disaster-relief campaign(s) approved.",
+            messages.SUCCESS,
+        )
+
+    @admin.action(description="Final approval for disaster relief")
+    def final_approve_disaster_relief(self, request, queryset):
+        reviewed = queryset.filter(
+            status="reviewed",
+            is_disaster_relief=True,
+        )
+
+        done = reviewed.update(
+            status="approved",
+            rejection_reason="",
+        )
+
+        self.message_user(
+            request,
+            f"{done} disaster-relief campaign(s) finally approved.",
             messages.SUCCESS,
         )
 

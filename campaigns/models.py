@@ -26,6 +26,7 @@ class Campaign(models.Model):
     STATUS_CHOICES = [
         ("draft", "Draft"),
         ("pending", "Pending review"),
+        ("reviewed", "First approval completed"),
         ("approved", "Approved"),
         ("rejected", "Rejected"),
     ]
@@ -92,7 +93,7 @@ class RewardTier(models.Model):
 
     def release_one(self):
         """Give one reward back when a donation is refunded."""
-        updated = RewardTier.objects.filter(
-            pk=self.pk, quantity_claimed__gt=0
-        ).update(quantity_claimed=F("quantity_claimed") - 1)
+        updated = RewardTier.objects.filter(pk=self.pk, quantity_claimed__gt=0).update(
+            quantity_claimed=F("quantity_claimed") - 1
+        )
         return updated == 1
