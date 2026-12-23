@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     'core',
     'kyc',
     'campaigns',
+    'donations.apps.DonationsConfig',
 ]
 
 MIDDLEWARE = [
