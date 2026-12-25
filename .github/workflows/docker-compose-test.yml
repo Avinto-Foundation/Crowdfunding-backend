@@ -50,8 +50,9 @@ jobs:
         working-directory: Crowdfunding-backend
         run: |
           curl --fail --silent --show-error \
-            --retry 15 --retry-delay 3 --retry-connrefused \
-            http://127.0.0.1:8000/api/campaigns/
+             --retry 15 --retry-delay 3 \
+             --retry-connrefused --retry-all-errors \
+             http://127.0.0.1:8000/api/campaigns/
 
       - name: Show container logs
         if: always()
