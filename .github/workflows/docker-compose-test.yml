@@ -4,7 +4,10 @@ on:
   push:
     branches:
       - main
+      - sabina/feature/docker-build-ci
       - sabina/feature/docker-compose-ci
+      - sabina/feature/docker-compose-runtime
+
   pull_request:
     branches:
       - main
@@ -32,3 +35,21 @@ jobs:
       - name: Build Docker images
         working-directory: Crowdfunding-backend
         run: docker compose build
+
+      - name: Start containers
+        working-directory: Crowdfunding-backend
+        run: docker compose up -d
+
+      - name: Check container status
+        working-directory: Crowdfunding-backend
+        run: docker compose ps
+
+      - name: Show container logs
+        if: always()
+        working-directory: Crowdfunding-backend
+        run: docker compose logs
+
+      - name: Stop containers
+        if: always()
+        working-directory: Crowdfunding-backend
+        run: docker compose down
