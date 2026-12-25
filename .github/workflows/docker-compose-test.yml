@@ -1,0 +1,34 @@
+name: Docker Compose Test
+
+on:
+  push:
+    branches:
+      - main
+      - sabina/feature/docker-compose-ci
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  compose-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout backend
+        uses: actions/checkout@v4
+        with:
+          path: Crowdfunding-backend
+
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+        with:
+          repository: Avinto-Foundation/Crowdfunding-frontend
+          path: Crowdfunding-frontend
+
+      - name: Validate Docker Compose
+        working-directory: Crowdfunding-backend
+        run: docker compose config
+
+      - name: Build Docker images
+        working-directory: Crowdfunding-backend
+        run: docker compose build
