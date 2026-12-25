@@ -42,7 +42,9 @@ jobs:
 
       - name: Check container status
         working-directory: Crowdfunding-backend
-        run: docker compose ps
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color backend
 
       - name: Test backend API
         working-directory: Crowdfunding-backend
