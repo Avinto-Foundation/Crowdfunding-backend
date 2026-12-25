@@ -44,6 +44,13 @@ jobs:
         working-directory: Crowdfunding-backend
         run: docker compose ps
 
+      - name: Test backend API
+        working-directory: Crowdfunding-backend
+        run: |
+          curl --fail --silent --show-error \
+            --retry 15 --retry-delay 3 --retry-connrefused \
+            http://127.0.0.1:8000/api/campaigns/
+
       - name: Show container logs
         if: always()
         working-directory: Crowdfunding-backend
