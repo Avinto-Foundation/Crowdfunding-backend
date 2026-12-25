@@ -1,0 +1,10 @@
+.git
+.github
+.venv
+__pycache__
+*.pyc
+.env
+.env.local
+db.sqlite3
+db.sqlite3-journal
+media
