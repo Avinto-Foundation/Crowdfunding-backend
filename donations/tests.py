@@ -146,3 +146,72 @@ class DonationAPITest(APITestCase):
 
         response = self.client.post(self.url, self.data, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_default_platform_fee(self):
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.filter(campaign=self.campaign).latest("created_at")
+
+        self.assertEqual(donation.platform_fee_percent, Decimal("3.00"))
+        self.assertEqual(donation.platform_fee_amount, Decimal("30.00"))
+
+    def test_donor_tip_calculation(self):
+        self.data["donor_tip_percent"] = "5.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.filter(campaign=self.campaign).latest("created_at")
+
+        self.assertEqual(donation.donor_tip_percent, Decimal("5.00"))
+        self.assertEqual(donation.donor_tip_amount, Decimal("50.00"))
+
+    def test_disaster_relief_fee(self):
+        self.campaign.is_disaster_relief = True
+        self.campaign.save()
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.filter(campaign=self.campaign).latest("created_at")
+
+        self.assertEqual(donation.platform_fee_percent, Decimal("0.00"))
+        self.assertEqual(donation.platform_fee_amount, Decimal("0.00"))
+
+    def test_invalid_tip_percentage(self):
+        self.data["donor_tip_percent"] = "101.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_organisation_platform_fee(self):
+        self.organiser.role = "organisation"
+        self.organiser.save()
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.filter(campaign=self.campaign).latest("created_at")
+
+        self.assertEqual(donation.platform_fee_percent, Decimal("2.00"))
+        self.assertEqual(donation.platform_fee_amount, Decimal("20.00"))
+
+    def test_below_minimum_donation(self):
+        self.data["amount"] = "50.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_minimum_donation_amount(self):
+        self.data["amount"] = "100.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)

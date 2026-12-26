@@ -1,9 +1,20 @@
+from decimal import Decimal, ROUND_HALF_UP
 from django.utils import timezone
 from rest_framework import serializers
 from .models import Donation
+from core.models import PlatformSettings
 
 
 class DonationSerializer(serializers.ModelSerializer):
+
+    donor_tip_percent = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        max_value=Decimal("100.00"),
+        required=False,
+    )
+
     class Meta:
         model = Donation
         fields = [
@@ -12,14 +23,29 @@ class DonationSerializer(serializers.ModelSerializer):
             "donor_name",
             "email",
             "amount",
+            "donor_tip_percent",
+            "donor_tip_amount",
+            "platform_fee_percent",
+            "platform_fee_amount",
+            "provider_fee_amount",
             "created_at",
         ]
-        read_only_fields = ["id", "created_at"]
+        read_only_fields = [
+            "id",
+            "donor_tip_amount",
+            "platform_fee_percent",
+            "platform_fee_amount",
+            "provider_fee_amount",
+            "created_at",
+        ]
 
     def validate_amount(self, value):
-        if value <= 0:
+
+        settings = PlatformSettings.load()
+
+        if value < settings.minimum_donation_npr:
             raise serializers.ValidationError(
-                "Donation amount must be greater than zero."
+                f"Minimum donation is NPR {settings.minimum_donation_npr}."
             )
         return value
 
@@ -32,3 +58,37 @@ class DonationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("This campaign has already expired.")
 
         return value
+
+    def create(self, validated_data):
+        settings = PlatformSettings.load()
+        campaign = validated_data["campaign"]
+        amount = validated_data["amount"]
+
+        tip_percent = validated_data.get(
+            "donor_tip_percent",
+            settings.donor_tip_default_percent,
+        )
+
+        if campaign.is_disaster_relief:
+            fee_percent = Decimal("0.00")
+
+        elif campaign.organiser.role == "organisation":
+            fee_percent = settings.organisation_fee_percent
+
+        else:
+            fee_percent = settings.standard_fee_percent
+
+        fee_amount = (amount * fee_percent / Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+
+        tip_amount = (amount * tip_percent / Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+
+        validated_data["platform_fee_percent"] = fee_percent
+        validated_data["platform_fee_amount"] = fee_amount
+        validated_data["donor_tip_percent"] = tip_percent
+        validated_data["donor_tip_amount"] = tip_amount
+
+        return super().create(validated_data)
