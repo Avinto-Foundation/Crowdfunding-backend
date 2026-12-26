@@ -5,6 +5,11 @@ from decimal import Decimal
 from campaigns.models import Campaign
 from donations.models import Donation
 
+from datetime import timedelta
+from django.utils import timezone
+from rest_framework.test import APITestCase
+from rest_framework import status
+
 User = get_user_model()
 
 
@@ -73,3 +78,71 @@ class DonationModelTest(TestCase):
 
     def test_donation_string(self):
         self.assertEqual(str(self.donation), "Test Donor - Education Support")
+
+
+class DonationAPITest(APITestCase):
+
+    def setUp(self):
+        self.organiser = User.objects.create_user(
+            email="organiser2@example.com",
+            password="testpass123",
+            full_name="Test Organiser",
+            role="individual",
+        )
+
+        self.campaign = Campaign.objects.create(
+            organiser=self.organiser,
+            title="Education Support",
+            story="Supporting students",
+            category="education",
+            funding_model="flexible",
+            goal_amount=Decimal("50000.00"),
+            status="approved",
+            deadline=timezone.localdate() + timedelta(days=10),
+        )
+
+        self.data = {
+            "campaign": self.campaign.id,
+            "donor_name": "Test Donor",
+            "email": "donor@example.com",
+            "amount": "1000.00",
+        }
+
+        self.url = "/api/donations/create/"
+
+    def test_valid_donation(self):
+        response = self.client.post(self.url, self.data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_unapproved_campaign(self):
+        self.campaign.status = "pending"
+        self.campaign.save()
+
+        response = self.client.post(self.url, self.data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_expired_campaign(self):
+        self.campaign.deadline = timezone.localdate() - timedelta(days=1)
+        self.campaign.save()
+
+        response = self.client.post(self.url, self.data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_zero_amount(self):
+        self.data["amount"] = "0.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_negative_amount(self):
+        self.data["amount"] = "-100.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_campaign_without_deadline(self):
+        self.campaign.deadline = None
+        self.campaign.save()
+
+        response = self.client.post(self.url, self.data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
