@@ -90,6 +90,37 @@ class DonationAPITest(APITestCase):
             role="individual",
         )
 
+        # NEW: Create donor for testing
+        self.donor = User.objects.create_user(
+            email="donor2@example.com",
+            password="testpass123",
+            full_name="Test Donor",
+            role="donor",
+        )
+
+        # NEW: Authenticate donor
+        self.client.force_authenticate(user=self.donor)
+
+        self.campaign = Campaign.objects.create(
+            organiser=self.organiser,
+            title="Education Support",
+            story="Supporting students",
+            category="education",
+            funding_model="flexible",
+            goal_amount=Decimal("50000.00"),
+            status="approved",
+            deadline=timezone.localdate() + timedelta(days=10),
+        )
+
+        self.data = {
+            "campaign": self.campaign.id,
+            "donor_name": "Test Donor",
+            "email": "donor@example.com",
+            "amount": "1000.00",
+        }
+
+        self.url = "/api/donations/create/"
+
         self.campaign = Campaign.objects.create(
             organiser=self.organiser,
             title="Education Support",
@@ -192,6 +223,7 @@ class DonationAPITest(APITestCase):
     def test_organisation_platform_fee(self):
         self.organiser.role = "organisation"
         self.organiser.save()
+        self.campaign.refresh_from_db()
 
         response = self.client.post(self.url, self.data, format="json")
 
@@ -215,3 +247,19 @@ class DonationAPITest(APITestCase):
         response = self.client.post(self.url, self.data, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_unauthenticated_donation(self):
+        self.client.force_authenticate(user=None)
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_donation_linked_to_logged_in_donor(self):
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.get(id=response.data["id"])
+
+        self.assertEqual(donation.donor, self.donor)
