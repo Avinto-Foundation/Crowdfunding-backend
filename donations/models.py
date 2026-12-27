@@ -37,6 +37,12 @@ class Donation(models.Model):
         default=Decimal("0.00"),
     )
 
+    total_payable_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         SUCCESSFUL = "successful", "Successful"
