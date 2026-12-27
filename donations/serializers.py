@@ -28,6 +28,7 @@ class DonationSerializer(serializers.ModelSerializer):
             "platform_fee_percent",
             "platform_fee_amount",
             "provider_fee_amount",
+            "total_payable_amount",
             "created_at",
         ]
         read_only_fields = [
@@ -36,6 +37,7 @@ class DonationSerializer(serializers.ModelSerializer):
             "platform_fee_percent",
             "platform_fee_amount",
             "provider_fee_amount",
+            "total_payable_amount",
             "created_at",
         ]
 
@@ -90,5 +92,8 @@ class DonationSerializer(serializers.ModelSerializer):
         validated_data["platform_fee_amount"] = fee_amount
         validated_data["donor_tip_percent"] = tip_percent
         validated_data["donor_tip_amount"] = tip_amount
+        validated_data["total_payable_amount"] = (
+            amount + fee_amount + tip_amount
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         return super().create(validated_data)

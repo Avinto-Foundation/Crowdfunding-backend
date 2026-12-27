@@ -263,3 +263,40 @@ class DonationAPITest(APITestCase):
         donation = Donation.objects.get(id=response.data["id"])
 
         self.assertEqual(donation.donor, self.donor)
+
+    def test_total_payable_amount(self):
+        self.data["donor_tip_percent"] = "5.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.get(id=response.data["id"])
+
+        self.assertEqual(donation.total_payable_amount, Decimal("1080.00"))
+        self.assertEqual(response.data["total_payable_amount"], "1080.00")
+
+    def test_total_payable_without_tip(self):
+        self.data["donor_tip_percent"] = "0.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.get(id=response.data["id"])
+
+        self.assertEqual(donation.total_payable_amount, Decimal("1030.00"))
+
+    def test_total_payable_disaster_relief(self):
+        self.campaign.is_disaster_relief = True
+        self.campaign.save()
+
+        self.data["donor_tip_percent"] = "5.00"
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.get(id=response.data["id"])
+
+        self.assertEqual(donation.total_payable_amount, Decimal("1050.00"))
