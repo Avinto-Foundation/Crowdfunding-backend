@@ -97,3 +97,72 @@ class DonationSerializer(serializers.ModelSerializer):
         ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         return super().create(validated_data)
+
+
+# return donation data history
+class MyDonationSerializer(serializers.ModelSerializer):
+    campaign_title = serializers.CharField(
+        source="campaign.title",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Donation
+        fields = (
+            "id",
+            "campaign",
+            "campaign_title",
+            "amount",
+            "status",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+# return receipt detailed data
+class DonationReceiptSerializer(serializers.ModelSerializer):
+    campaign_title = serializers.CharField(
+        source="campaign.title",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Donation
+        fields = (
+            "id",
+            "transaction_reference",
+            "campaign",
+            "campaign_title",
+            "donor_name",
+            "email",
+            "amount",
+            "donor_tip_percent",
+            "donor_tip_amount",
+            "platform_fee_percent",
+            "platform_fee_amount",
+            "provider_fee_amount",
+            "total_payable_amount",
+            "payment_method",
+            "status",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class DonationHistorySerializer(serializers.ModelSerializer):
+    campaign_title = serializers.CharField(
+        source="campaign.title",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Donation
+        fields = (
+            "id",
+            "campaign",
+            "campaign_title",
+            "amount",
+            "status",
+            "created_at",
+        )
+        read_only_fields = fields

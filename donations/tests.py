@@ -300,3 +300,124 @@ class DonationAPITest(APITestCase):
         donation = Donation.objects.get(id=response.data["id"])
 
         self.assertEqual(donation.total_payable_amount, Decimal("1050.00"))
+
+
+class DonationHistoryReceiptTest(APITestCase):
+
+    def setUp(self):
+        self.organiser = User.objects.create_user(
+            email="organiser3@example.com",
+            password="testpass123",
+            full_name="Test Organiser",
+            role="individual",
+        )
+
+        self.donor = User.objects.create_user(
+            email="donor3@example.com",
+            password="testpass123",
+            full_name="Test Donor",
+            role="donor",
+        )
+
+        self.other_donor = User.objects.create_user(
+            email="otherdonor@example.com",
+            password="testpass123",
+            full_name="Other Donor",
+            role="donor",
+        )
+
+        self.campaign = Campaign.objects.create(
+            organiser=self.organiser,
+            title="Education Support",
+            story="Supporting students",
+            category="education",
+            funding_model="flexible",
+            goal_amount=Decimal("50000.00"),
+            status="approved",
+            deadline=timezone.localdate() + timedelta(days=10),
+        )
+
+        self.donation = Donation.objects.create(
+            donor=self.donor,
+            campaign=self.campaign,
+            donor_name="Test Donor",
+            email="donor3@example.com",
+            amount=Decimal("1000.00"),
+            status=Donation.Status.SUCCESSFUL,
+        )
+
+        self.client.force_authenticate(user=self.donor)
+
+        self.history_url = "/api/donations/my/"
+        self.receipt_url = f"/api/donations/{self.donation.id}/receipt/"
+
+    def test_my_donations(self):
+        response = self.client.get(self.history_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.donation.id)
+        self.assertEqual(
+            response.data[0]["campaign_title"],
+            self.campaign.title,
+        )
+
+    def test_history_excludes_other_donors(self):
+        Donation.objects.create(
+            donor=self.other_donor,
+            campaign=self.campaign,
+            donor_name="Other Donor",
+            email="otherdonor@example.com",
+            amount=Decimal("500.00"),
+            status=Donation.Status.SUCCESSFUL,
+        )
+
+        response = self.client.get(self.history_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.donation.id)
+
+    def test_history_requires_authentication(self):
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(self.history_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_successful_donation_receipt(self):
+        response = self.client.get(self.receipt_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["id"], self.donation.id)
+        self.assertEqual(response.data["campaign_title"], self.campaign.title)
+        self.assertEqual(response.data["status"], "successful")
+        self.assertEqual(
+            response.data["transaction_reference"],
+            str(self.donation.transaction_reference),
+        )
+
+    def test_other_donor_cannot_access_receipt(self):
+        self.client.force_authenticate(user=self.other_donor)
+
+        response = self.client.get(self.receipt_url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_pending_donation_has_no_receipt(self):
+        self.donation.status = Donation.Status.PENDING
+        self.donation.save()
+
+        response = self.client.get(self.receipt_url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_receipt_requires_authentication(self):
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(self.receipt_url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
