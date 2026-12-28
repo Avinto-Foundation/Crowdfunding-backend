@@ -9,6 +9,7 @@ User = get_user_model()
 
 FUTURE_DATE = date.today() + timedelta(days=30)
 
+
 def make_user(**overrides):
     """Create one organiser user for tests."""
     fields = dict(email="org@test.com", password="pass1234", role="individual")
@@ -18,19 +19,28 @@ def make_user(**overrides):
 
 def make_campaign(organiser, **overrides):
     """Create one valid campaign for tests."""
-    fields = dict(organiser=organiser, title="New laptops for school",
-                  story="We need laptops for our students.",
-                  category="education", funding_model="all_or_nothing",
-                  goal_amount=100000, deadline=date(2026, 2, 1))
+    fields = dict(
+        organiser=organiser,
+        title="New laptops for school",
+        story="We need laptops for our students.",
+        category="education",
+        funding_model="all_or_nothing",
+        goal_amount=100000,
+        deadline=date(2026, 2, 1),
+    )
     fields.update(overrides)
     return Campaign.objects.create(**fields)
 
 
 def make_tier(campaign, **overrides):
     """Create one reward tier for tests (3 pieces in stock by default)."""
-    fields = dict(campaign=campaign, name="Thank-you sticker",
-                  description="A small gift from the team.",
-                  amount=500, quantity_total=3)
+    fields = dict(
+        campaign=campaign,
+        name="Thank-you sticker",
+        description="A small gift from the team.",
+        amount=500,
+        quantity_total=3,
+    )
     fields.update(overrides)
     return RewardTier.objects.create(**fields)
 
@@ -94,6 +104,7 @@ CAMPAIGN_DATA = {
     "deadline": str(FUTURE_DATE),
 }
 
+
 class CampaignListApiTest(TestCase):
     """Public list and detail — no login needed."""
 
@@ -113,8 +124,12 @@ class CampaignListApiTest(TestCase):
         """?q=laptops returns only the matching campaign."""
         organiser = make_user()
         make_campaign(organiser, status="approved", title="New laptops for school")
-        make_campaign(organiser, status="approved", title="Clean water for village",
-                      story="We need a water filter for the village.")
+        make_campaign(
+            organiser,
+            status="approved",
+            title="Clean water for village",
+            story="We need a water filter for the village.",
+        )
         response = self.client.get("/api/campaigns/", {"q": "laptops"})
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["title"], "New laptops for school")
@@ -184,6 +199,7 @@ class CampaignCreateApiTest(TestCase):
         response = self.client.post("/api/campaigns/", data, format="json")
         self.assertEqual(response.status_code, 400)
 
+
 class CampaignEditApiTest(TestCase):
     """PATCH and submit — only the organiser, only while editable."""
 
@@ -195,9 +211,11 @@ class CampaignEditApiTest(TestCase):
     def test_organiser_edits_own_draft(self):
         """The organiser can change their draft's title."""
         self.client.force_authenticate(self.organiser)
-        response = self.client.patch(f"/api/campaigns/{self.campaign.pk}/",
-                                     {"title": "New laptops for 3 schools"},
-                                     format="json")
+        response = self.client.patch(
+            f"/api/campaigns/{self.campaign.pk}/",
+            {"title": "New laptops for 3 schools"},
+            format="json",
+        )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["title"], "New laptops for 3 schools")
 
@@ -205,15 +223,17 @@ class CampaignEditApiTest(TestCase):
         """After the first donation the campaign is frozen."""
         self.campaign.lock()
         self.client.force_authenticate(self.organiser)
-        response = self.client.patch(f"/api/campaigns/{self.campaign.pk}/",
-                                     {"title": "Changed"}, format="json")
+        response = self.client.patch(
+            f"/api/campaigns/{self.campaign.pk}/", {"title": "Changed"}, format="json"
+        )
         self.assertEqual(response.status_code, 403)
 
     def test_stranger_cannot_edit(self):
         """Another user gets 403, even when logged in."""
         self.client.force_authenticate(make_user(email="stranger@test.com"))
-        response = self.client.patch(f"/api/campaigns/{self.campaign.pk}/",
-                                     {"title": "Hacked"}, format="json")
+        response = self.client.patch(
+            f"/api/campaigns/{self.campaign.pk}/", {"title": "Hacked"}, format="json"
+        )
         self.assertEqual(response.status_code, 403)
 
     def test_submit_sends_draft_to_review(self):
@@ -230,3 +250,46 @@ class CampaignEditApiTest(TestCase):
         self.client.force_authenticate(self.organiser)
         response = self.client.post(f"/api/campaigns/{self.campaign.pk}/submit/")
         self.assertEqual(response.status_code, 400)
+
+
+class CampaignDonationSummaryTest(TestCase):
+
+    def test_only_successful_donations_are_counted(self):
+        from donations.models import Donation
+
+        campaign = make_campaign(make_user(), status="approved")
+
+        Donation.objects.create(
+            campaign=campaign,
+            donor_name="Donor One",
+            email="donor1@test.com",
+            amount=1000,
+            status="successful",
+        )
+
+        Donation.objects.create(
+            campaign=campaign,
+            donor_name="Donor Two",
+            email="donor2@test.com",
+            amount=500,
+            status="pending",
+        )
+
+        Donation.objects.create(
+            campaign=campaign,
+            donor_name="Donor Three",
+            email="donor3@test.com",
+            amount=300,
+            status="failed",
+        )
+
+        client = APIClient()
+
+        list_response = client.get("/api/campaigns/")
+        detail_response = client.get(f"/api/campaigns/{campaign.pk}/")
+
+        self.assertEqual(list_response.data[0]["raised"], 1000)
+        self.assertEqual(list_response.data[0]["donors"], 1)
+
+        self.assertEqual(detail_response.data["raised"], 1000)
+        self.assertEqual(detail_response.data["donors"], 1)
