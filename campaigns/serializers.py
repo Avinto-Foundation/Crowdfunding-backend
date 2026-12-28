@@ -40,12 +40,16 @@ class CampaignListSerializer(serializers.ModelSerializer):
         )
 
     def get_raised(self, obj):
-        total = obj.donations.aggregate(total=Sum("amount"))["total"]
+        total = obj.donations.filter(status="successful").aggregate(
+            total=Sum("amount")
+        )["total"]
 
         return float(total or 0)
 
     def get_donors(self, obj):
-        return obj.donations.values("email").distinct().count()
+        return (
+            obj.donations.filter(status="successful").values("email").distinct().count()
+        )
 
 
 class CampaignDetailSerializer(serializers.ModelSerializer):
@@ -79,12 +83,16 @@ class CampaignDetailSerializer(serializers.ModelSerializer):
         )
 
     def get_raised(self, obj):
-        total = obj.donations.aggregate(total=Sum("amount"))["total"]
+        total = obj.donations.filter(status="successful").aggregate(
+            total=Sum("amount")
+        )["total"]
 
         return float(total or 0)
 
     def get_donors(self, obj):
-        return obj.donations.values("email").distinct().count()
+        return (
+            obj.donations.filter(status="successful").values("email").distinct().count()
+        )
 
 
 class CampaignWriteSerializer(serializers.ModelSerializer):
