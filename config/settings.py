@@ -12,19 +12,20 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
+load_dotenv(BASE_DIR / ".env")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-9c0x#ces8=zdd3#saqq-f)q-1ph%xxfy7v^e%^1@v%#&4vr)7y"
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DJANGO_DEBUG", "False") == "True"
 
 ALLOWED_HOSTS = []
 
@@ -146,9 +147,7 @@ REST_FRAMEWORK = {
 
 CORS_ALLOW_ALL_ORIGINS = True
 
-GOOGLE_CLIENT_ID = (
-    "1093195261046-hn25684tb1uu1fpd60uclrt8g8csdq4r.apps.googleusercontent.com"
-)
+GOOGLE_CLIENT_ID = GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 
 # Media files (uploaded by users, e.g. KYC photos)
 MEDIA_URL = "/media/"
@@ -162,9 +161,9 @@ MAILERS = {
 DEFAULT_FROM_EMAIL = "FundSpark <noreply@fundspark.com>"
 
 # eSewa Sandbox Configuration
-ESEWA_MERCHANT_ID = os.getenv("ESEWA_MERCHANT_ID", "")
-ESEWA_SECRET_KEY = os.getenv("ESEWA_SECRET_KEY", "")
+ESEWA_MERCHANT_ID = os.getenv("ESEWA_MERCHANT_ID")
+ESEWA_SECRET_KEY = os.getenv("ESEWA_SECRET_KEY")
 
 
-ESEWA_PAYMENT_URL = "https://rc-epay.esewa.com.np/api/epay/main/v2/form"
-ESEWA_STATUS_URL = "https://rc.esewa.com.np/api/epay/transaction/status/"
+ESEWA_PAYMENT_URL = os.getenv("ESEWA_PAYMENT_URL")
+ESEWA_STATUS_URL = os.getenv("ESEWA_STATUS_URL")
