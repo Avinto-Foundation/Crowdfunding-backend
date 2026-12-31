@@ -17,6 +17,7 @@ from donations.models import Donation
 
 from unittest.mock import patch
 from urllib.error import URLError
+from types import SimpleNamespace
 
 User = get_user_model()
 
@@ -93,3 +94,88 @@ class KhaltiPaymentTest(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.donation.refresh_from_db()
         self.assertEqual(self.donation.status, Donation.Status.SUCCESSFUL)
+
+
+class StripePaymentTest(APITestCase):
+
+    def setUp(self):
+        self.donor = User.objects.create_user(
+            email="stripe@example.com",
+            password="testpass123",
+            full_name="Stripe Donor",
+            role="donor",
+        )
+
+        self.organiser = User.objects.create_user(
+            email="stripeorg@example.com",
+            password="testpass123",
+            full_name="Stripe Organiser",
+            role="individual",
+        )
+
+        self.campaign = Campaign.objects.create(
+            organiser=self.organiser,
+            title="Stripe Test Campaign",
+            story="Supporting students",
+            category="education",
+            funding_model="flexible",
+            goal_amount=Decimal("50000.00"),
+            status="approved",
+            deadline=timezone.localdate() + timedelta(days=10),
+        )
+
+        self.donation = Donation.objects.create(
+            donor=self.donor,
+            campaign=self.campaign,
+            donor_name="Stripe Donor",
+            email="stripe@example.com",
+            amount=Decimal("1400.00"),
+            total_payable_amount=Decimal("1400.00"),
+            payment_method="stripe",
+            stripe_amount_usd=Decimal("10.00"),
+            stripe_session_id="cs_test_123",
+        )
+
+    @patch("payments.views.create_stripe_checkout_session")
+    def test_initiate_stripe_payment(self, mock_session):
+        mock_session.return_value = SimpleNamespace(
+            id="cs_test_123",
+            url="https://example.com/stripe-checkout",
+        )
+
+        self.client.force_authenticate(user=self.donor)
+
+        response = self.client.post(
+            f"/api/payments/stripe/initiate/{self.donation.id}/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["session_id"], "cs_test_123")
+        self.assertEqual(
+            response.data["payment_url"],
+            "https://example.com/stripe-checkout",
+        )
+
+    @patch("payments.views.check_stripe_payment_status")
+    def test_verify_stripe_payment(self, mock_status):
+        mock_status.return_value = SimpleNamespace(
+            id="cs_test_123",
+            livemode=False,
+            payment_status="paid",
+            currency="usd",
+            amount_total=1000,
+            client_reference_id=str(self.donation.transaction_reference),
+        )
+
+        response = self.client.get(
+            "/api/payments/stripe/verify/",
+            {"session_id": "cs_test_123"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.donation.refresh_from_db()
+        self.assertEqual(
+            self.donation.status,
+            Donation.Status.SUCCESSFUL,
+        )

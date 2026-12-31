@@ -1,3 +1,4 @@
+import stripe
 import json
 from urllib.request import urlopen
 from urllib.error import URLError
@@ -25,9 +26,6 @@ def initiate_khalti_payment(donation, return_url, website_url):
     }
 
     return url, headers, payload
-
-
-from urllib.request import Request
 
 
 def send_khalti_payment(donation, return_url, website_url):
@@ -72,4 +70,84 @@ def check_khalti_payment_status(pidx):
             return json.loads(response.read().decode("utf-8"))
 
     except (URLError, TimeoutError, ValueError):
+        return None
+
+
+def convert_npr_to_usd(amount_npr):
+    from decimal import Decimal, ROUND_HALF_UP
+    from core.models import PlatformSettings
+
+    rate = PlatformSettings.load().usd_to_npr_rate
+
+    if rate <= 0:
+        raise ValueError("Invalid USD exchange rate.")
+
+    return (Decimal(str(amount_npr)) / rate).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP,
+    )
+
+
+def create_stripe_checkout_session(donation, success_url, cancel_url):
+
+    if not settings.STRIPE_SECRET_KEY:
+        return None
+
+    if not settings.STRIPE_SECRET_KEY.startswith("sk_test_"):
+        return None
+
+    usd_amount = convert_npr_to_usd(donation.total_payable_amount)
+
+    if usd_amount <= 0:
+        return None
+
+    try:
+        session = stripe.checkout.Session.create(
+            api_key=settings.STRIPE_SECRET_KEY,
+            mode="payment",
+            payment_method_types=["card"],
+            line_items=[
+                {
+                    "price_data": {
+                        "currency": "usd",
+                        "product_data": {
+                            "name": donation.campaign.title,
+                        },
+                        "unit_amount": int(usd_amount * 100),
+                    },
+                    "quantity": 1,
+                }
+            ],
+            success_url=success_url,
+            cancel_url=cancel_url,
+            client_reference_id=str(donation.transaction_reference),
+        )
+
+        donation.stripe_amount_usd = usd_amount
+        donation.stripe_session_id = session.id
+        donation.save(update_fields=["stripe_amount_usd", "stripe_session_id"])
+
+        return session
+
+    except stripe.StripeError:
+        return None
+
+
+def check_stripe_payment_status(session_id):
+
+    if not settings.STRIPE_SECRET_KEY:
+        return None
+
+    if not settings.STRIPE_SECRET_KEY.startswith("sk_test_"):
+        return None
+
+    try:
+        session = stripe.checkout.Session.retrieve(
+            session_id,
+            api_key=settings.STRIPE_SECRET_KEY,
+        )
+
+        return session
+
+    except stripe.StripeError:
         return None
