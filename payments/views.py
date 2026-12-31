@@ -10,6 +10,8 @@ from donations.models import Donation
 from .services import (
     send_khalti_payment,
     check_khalti_payment_status,
+    create_stripe_checkout_session,
+    check_stripe_payment_status,
 )
 
 
@@ -93,6 +95,120 @@ def verify_khalti_payment(request):
     expected_amount = int(donation.total_payable_amount * 100)
 
     if payment.get("pidx") != pidx or payment.get("total_amount") != expected_amount:
+        return Response(
+            {"error": "Payment details mismatch."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    updated = Donation.objects.filter(
+        id=donation.id,
+        status=Donation.Status.PENDING,
+    ).update(status=Donation.Status.SUCCESSFUL)
+
+    if not updated:
+        donation.refresh_from_db()
+
+        if donation.status != Donation.Status.SUCCESSFUL:
+            return Response(
+                {"error": "Donation is not pending."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    return Response(
+        {"message": "Payment confirmed."},
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def initiate_stripe_payment(request, donation_id):
+
+    donation = get_object_or_404(
+        Donation,
+        id=donation_id,
+        donor=request.user,
+    )
+
+    if donation.status != Donation.Status.PENDING:
+        return Response(
+            {"error": "Donation is not pending."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if donation.payment_method != "stripe":
+        return Response(
+            {"error": "Invalid payment method."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    success_url = (
+        request.build_absolute_uri("/api/payments/stripe/verify/")
+        + "?session_id={CHECKOUT_SESSION_ID}"
+    )
+
+    cancel_url = request.build_absolute_uri("/")
+
+    session = create_stripe_checkout_session(
+        donation,
+        success_url,
+        cancel_url,
+    )
+
+    if session is None:
+        return Response(
+            {"error": "Stripe payment failed."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    return Response(
+        {
+            "payment_url": session.url,
+            "session_id": session.id,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["GET"])
+def verify_stripe_payment(request):
+
+    session_id = request.query_params.get("session_id")
+
+    if not session_id:
+        return Response(
+            {"error": "Session ID is missing."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    donation = get_object_or_404(
+        Donation,
+        stripe_session_id=session_id,
+        payment_method="stripe",
+    )
+
+    session = check_stripe_payment_status(session_id)
+
+    if session is None:
+        return Response(
+            {"error": "Unable to verify payment."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    if session.livemode or session.payment_status != "paid":
+        return Response(
+            {"error": "Payment not completed."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    expected_amount = int(donation.stripe_amount_usd * 100)
+
+    if (
+        session.id != session_id
+        or session.currency != "usd"
+        or session.amount_total != expected_amount
+        or session.client_reference_id != str(donation.transaction_reference)
+    ):
         return Response(
             {"error": "Payment details mismatch."},
             status=status.HTTP_400_BAD_REQUEST,

@@ -74,6 +74,18 @@ class Donation(models.Model):
         default="",
     )
 
+    stripe_session_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    stripe_amount_usd = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
     transaction_reference = models.UUIDField(
         default=uuid.uuid4, editable=False, unique=True
     )

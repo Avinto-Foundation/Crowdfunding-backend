@@ -12,4 +12,14 @@ urlpatterns = [
         views.verify_khalti_payment,
         name="verify-khalti-payment",
     ),
+    path(
+        "stripe/initiate/<int:donation_id>/",
+        views.initiate_stripe_payment,
+        name="initiate-stripe-payment",
+    ),
+    path(
+        "stripe/verify/",
+        views.verify_stripe_payment,
+        name="verify-stripe-payment",
+    ),
 ]

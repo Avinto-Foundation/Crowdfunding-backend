@@ -174,3 +174,7 @@ KHALTI_API_URL = os.getenv(
     "KHALTI_API_URL",
     "https://dev.khalti.com/api/v2/",
 )
+
+# Stripe Sandbox Configuration
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY")
+STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY")
