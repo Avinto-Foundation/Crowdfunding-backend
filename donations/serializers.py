@@ -7,6 +7,11 @@ from core.models import PlatformSettings
 
 class DonationSerializer(serializers.ModelSerializer):
 
+    payment_method = serializers.ChoiceField(
+        choices=["esewa", "khalti"],
+        default="khalti",
+    )
+
     donor_tip_percent = serializers.DecimalField(
         max_digits=5,
         decimal_places=2,
@@ -23,6 +28,7 @@ class DonationSerializer(serializers.ModelSerializer):
             "donor_name",
             "email",
             "amount",
+            "payment_method",
             "donor_tip_percent",
             "donor_tip_amount",
             "platform_fee_percent",

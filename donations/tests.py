@@ -52,7 +52,7 @@ class DonationModelTest(TestCase):
         self.assertEqual(self.donation.status, Donation.Status.PENDING)
 
     def test_default_payment_method(self):
-        self.assertEqual(self.donation.payment_method, "esewa")
+        self.assertEqual(self.donation.payment_method, "khalti")
 
     def test_transaction_reference_exists(self):
         self.assertIsNotNone(self.donation.transaction_reference)

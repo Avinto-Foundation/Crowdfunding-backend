@@ -167,3 +167,10 @@ ESEWA_SECRET_KEY = os.getenv("ESEWA_SECRET_KEY")
 
 ESEWA_PAYMENT_URL = os.getenv("ESEWA_PAYMENT_URL")
 ESEWA_STATUS_URL = os.getenv("ESEWA_STATUS_URL")
+
+# Khalti Sandbox Configuration
+KHALTI_SECRET_KEY = os.getenv("KHALTI_SECRET_KEY")
+KHALTI_API_URL = os.getenv(
+    "KHALTI_API_URL",
+    "https://dev.khalti.com/api/v2/",
+)
