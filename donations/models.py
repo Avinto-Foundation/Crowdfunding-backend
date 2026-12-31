@@ -66,7 +66,13 @@ class Donation(models.Model):
 
     amount = models.DecimalField(max_digits=12, decimal_places=2)
 
-    payment_method = models.CharField(max_length=50, default="esewa")
+    payment_method = models.CharField(max_length=50, default="khalti")
+
+    khalti_pidx = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+    )
 
     transaction_reference = models.UUIDField(
         default=uuid.uuid4, editable=False, unique=True
