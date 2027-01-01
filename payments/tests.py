@@ -12,7 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from campaigns.models import Campaign
+from campaigns.models import Campaign, RewardTier
 from donations.models import Donation
 
 from unittest.mock import patch
@@ -179,3 +179,79 @@ class StripePaymentTest(APITestCase):
             self.donation.status,
             Donation.Status.SUCCESSFUL,
         )
+
+    @patch("payments.views.check_stripe_payment_status")
+    def test_reward_out_of_stock_after_payment(self, mock_status):
+        reward = RewardTier.objects.create(
+            campaign=self.campaign,
+            name="Test Reward",
+            amount=Decimal("1000.00"),
+            quantity_total=1,
+            quantity_claimed=1,
+        )
+        self.assertEqual(reward.left, 0)
+
+        self.donation.reward_tier = reward
+        self.donation.save()
+
+        mock_status.return_value = SimpleNamespace(
+            id="cs_test_123",
+            livemode=False,
+            payment_status="paid",
+            currency="usd",
+            amount_total=1000,
+            client_reference_id=str(self.donation.transaction_reference),
+        )
+
+        response = self.client.get(
+            "/api/payments/stripe/verify/",
+            {"session_id": "cs_test_123"},
+        )
+
+        self.assertEqual(response.status_code, 409)
+
+        self.donation.refresh_from_db()
+        reward.refresh_from_db()
+
+        self.assertEqual(
+            self.donation.status,
+            Donation.Status.REFUND_REQUIRED,
+        )
+        self.assertEqual(reward.quantity_claimed, 1)
+        self.assertEqual(reward.left, 0)
+
+    @patch("payments.views.check_stripe_payment_status")
+    def test_duplicate_stripe_verification(self, mock_status):
+        reward = RewardTier.objects.create(
+            campaign=self.campaign,
+            name="Test Reward",
+            amount=Decimal("1000.00"),
+            quantity_total=1,
+            quantity_claimed=0,
+        )
+
+        self.donation.reward_tier = reward
+        self.donation.save()
+
+        mock_status.return_value = SimpleNamespace(
+            id="cs_test_123",
+            livemode=False,
+            payment_status="paid",
+            currency="usd",
+            amount_total=1000,
+            client_reference_id=str(self.donation.transaction_reference),
+        )
+
+        for _ in range(2):
+            response = self.client.get(
+                "/api/payments/stripe/verify/",
+                {"session_id": "cs_test_123"},
+            )
+            self.assertEqual(response.status_code, 200)
+
+        self.donation.refresh_from_db()
+        reward.refresh_from_db()
+
+        self.assertEqual(self.donation.status, Donation.Status.SUCCESSFUL)
+        self.assertEqual(reward.quantity_claimed, 1)
+        self.assertEqual(reward.left, 0)

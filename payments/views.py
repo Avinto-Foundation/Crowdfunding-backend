@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from rest_framework.decorators import api_view, permission_classes
@@ -126,15 +127,32 @@ def verify_khalti_payment(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    updated = Donation.objects.filter(
-        id=donation.id,
-        status=Donation.Status.PENDING,
-    ).update(status=Donation.Status.SUCCESSFUL)
+    with transaction.atomic():
 
-    if not updated:
-        donation.refresh_from_db()
+        donation = Donation.objects.select_for_update().get(id=donation.id)
 
-        if donation.status != Donation.Status.SUCCESSFUL:
+        if donation.status == Donation.Status.REFUND_REQUIRED:
+            return Response(
+                {"error": "Reward unavailable. Refund required."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if donation.status == Donation.Status.PENDING:
+
+            if donation.reward_tier_id:
+                if not donation.reward_tier.claim_one():
+                    donation.status = Donation.Status.REFUND_REQUIRED
+                    donation.save(update_fields=["status"])
+
+                    return Response(
+                        {"error": "Reward unavailable. Refund required."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+            donation.status = Donation.Status.SUCCESSFUL
+            donation.save(update_fields=["status"])
+
+        elif donation.status != Donation.Status.SUCCESSFUL:
             return Response(
                 {"error": "Donation is not pending."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -240,15 +258,32 @@ def verify_stripe_payment(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    updated = Donation.objects.filter(
-        id=donation.id,
-        status=Donation.Status.PENDING,
-    ).update(status=Donation.Status.SUCCESSFUL)
+    with transaction.atomic():
 
-    if not updated:
-        donation.refresh_from_db()
+        donation = Donation.objects.select_for_update().get(id=donation.id)
 
-        if donation.status != Donation.Status.SUCCESSFUL:
+        if donation.status == Donation.Status.REFUND_REQUIRED:
+            return Response(
+                {"error": "Reward unavailable. Refund required."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if donation.status == Donation.Status.PENDING:
+
+            if donation.reward_tier_id:
+                if not donation.reward_tier.claim_one():
+                    donation.status = Donation.Status.REFUND_REQUIRED
+                    donation.save(update_fields=["status"])
+
+                    return Response(
+                        {"error": "Reward unavailable. Refund required."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+            donation.status = Donation.Status.SUCCESSFUL
+            donation.save(update_fields=["status"])
+
+        elif donation.status != Donation.Status.SUCCESSFUL:
             return Response(
                 {"error": "Donation is not pending."},
                 status=status.HTTP_400_BAD_REQUEST,
