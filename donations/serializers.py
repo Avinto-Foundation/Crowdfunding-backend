@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from .models import Donation
 from core.models import PlatformSettings
+from campaigns.models import RewardTier
 
 
 class DonationSerializer(serializers.ModelSerializer):
@@ -10,6 +11,12 @@ class DonationSerializer(serializers.ModelSerializer):
     payment_method = serializers.ChoiceField(
         choices=["esewa", "khalti"],
         default="khalti",
+    )
+
+    reward_tier = serializers.PrimaryKeyRelatedField(
+        queryset=RewardTier.objects.all(),
+        required=False,
+        allow_null=True,
     )
 
     donor_tip_percent = serializers.DecimalField(
@@ -25,6 +32,7 @@ class DonationSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "campaign",
+            "reward_tier",
             "donor_name",
             "email",
             "amount",
@@ -68,6 +76,23 @@ class DonationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("This campaign has already expired.")
 
         return value
+
+    def validate(self, attrs):
+        campaign = attrs.get("campaign")
+        reward_tier = attrs.get("reward_tier")
+
+        if reward_tier:
+            if reward_tier.campaign_id != campaign.id:
+                raise serializers.ValidationError(
+                    {"reward_tier": "This reward does not belong to this campaign."}
+                )
+
+            if reward_tier.left <= 0:
+                raise serializers.ValidationError(
+                    {"reward_tier": "This reward is out of stock."}
+                )
+
+        return attrs
 
     def create(self, validated_data):
         settings = PlatformSettings.load()

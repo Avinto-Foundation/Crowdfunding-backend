@@ -2,7 +2,7 @@ from django.test import TestCase
 from django.contrib.auth import get_user_model
 from decimal import Decimal
 
-from campaigns.models import Campaign
+from campaigns.models import Campaign, RewardTier
 from donations.models import Donation
 
 from datetime import timedelta
@@ -300,6 +300,64 @@ class DonationAPITest(APITestCase):
         donation = Donation.objects.get(id=response.data["id"])
 
         self.assertEqual(donation.total_payable_amount, Decimal("1050.00"))
+
+    def test_available_reward_tier(self):
+        reward = RewardTier.objects.create(
+            campaign=self.campaign,
+            name="Thank You Gift",
+            amount=Decimal("1000.00"),
+            quantity_total=5,
+        )
+
+        self.data["reward_tier"] = reward.id
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        donation = Donation.objects.get(id=response.data["id"])
+        self.assertEqual(donation.reward_tier, reward)
+
+    def test_reward_from_another_campaign(self):
+        other_campaign = Campaign.objects.create(
+            organiser=self.organiser,
+            title="Animal Support",
+            story="Supporting animals",
+            category="animals",
+            funding_model="flexible",
+            goal_amount=Decimal("50000.00"),
+            status="approved",
+        )
+
+        reward = RewardTier.objects.create(
+            campaign=other_campaign,
+            name="Animal Gift",
+            amount=Decimal("1000.00"),
+            quantity_total=5,
+        )
+
+        self.data["reward_tier"] = reward.id
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("reward_tier", response.data)
+
+    def test_out_of_stock_reward(self):
+        reward = RewardTier.objects.create(
+            campaign=self.campaign,
+            name="Limited Gift",
+            amount=Decimal("1000.00"),
+            quantity_total=1,
+            quantity_claimed=1,
+        )
+
+        self.data["reward_tier"] = reward.id
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("reward_tier", response.data)
 
 
 class DonationHistoryReceiptTest(APITestCase):

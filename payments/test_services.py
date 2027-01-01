@@ -15,7 +15,8 @@ from payments.services import (
 class KhaltiServiceTest(SimpleTestCase):
 
     @patch("payments.services.urlopen")
-    def test_khalti_connection_timeout(self, mock_urlopen):
+    @patch("builtins.print")
+    def test_khalti_connection_timeout(self, mock_print, mock_urlopen):
 
         mock_urlopen.side_effect = URLError("Connection timed out")
 
