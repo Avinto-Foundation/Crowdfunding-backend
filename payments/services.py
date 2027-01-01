@@ -1,7 +1,7 @@
 import stripe
 import json
 from urllib.request import urlopen
-from urllib.error import URLError
+from urllib.error import URLError, HTTPError
 
 from django.conf import settings
 
@@ -42,7 +42,13 @@ def send_khalti_payment(donation, return_url, website_url):
         with urlopen(request, timeout=10) as response:
             return json.loads(response.read().decode("utf-8"))
 
-    except (URLError, TimeoutError, ValueError):
+    except HTTPError as error:
+        print("Khalti error:", error.code)
+        print("Khalti response:", error.read().decode("utf-8"))
+        return None
+
+    except (URLError, TimeoutError, ValueError) as error:
+        print("Khalti connection error:", error)
         return None
 
 

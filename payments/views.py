@@ -2,7 +2,7 @@ from django.conf import settings
 from django.shortcuts import get_object_or_404
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -14,12 +14,38 @@ from .services import (
     check_stripe_payment_status,
 )
 
+import uuid
+
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 def initiate_khalti_payment(request, donation_id):
 
-    donation = get_object_or_404(Donation, id=donation_id, donor=request.user)
+    if request.user.is_authenticated:
+        donation = get_object_or_404(Donation, id=donation_id, donor=request.user)
+    else:
+        reference = request.data.get("transaction_reference")
+
+        if not reference:
+            return Response(
+                {"error": "Transaction reference is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        donation = get_object_or_404(
+            Donation,
+            id=donation_id,
+            donor__isnull=True,
+            transaction_reference=reference,
+        )
+
+        try:
+            reference = uuid.UUID(reference)
+        except (ValueError, TypeError, AttributeError):
+            return Response(
+                {"error": "Invalid transaction reference."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     if donation.status != Donation.Status.PENDING:
         return Response(

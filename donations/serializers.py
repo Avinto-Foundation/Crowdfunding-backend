@@ -35,6 +35,7 @@ class DonationSerializer(serializers.ModelSerializer):
             "platform_fee_amount",
             "provider_fee_amount",
             "total_payable_amount",
+            "transaction_reference",
             "created_at",
         ]
         read_only_fields = [
@@ -44,6 +45,7 @@ class DonationSerializer(serializers.ModelSerializer):
             "platform_fee_amount",
             "provider_fee_amount",
             "total_payable_amount",
+            "transaction_reference",
             "created_at",
         ]
 
