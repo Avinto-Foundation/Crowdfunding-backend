@@ -1,5 +1,6 @@
 from django.test import SimpleTestCase, override_settings
 from django.conf import settings
+from django.core import mail
 from .services import (
     send_khalti_payment,
     check_khalti_payment_status,
@@ -94,6 +95,38 @@ class KhaltiPaymentTest(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.donation.refresh_from_db()
         self.assertEqual(self.donation.status, Donation.Status.SUCCESSFUL)
+
+    @override_settings(
+        MAILERS={
+            "default": {
+                "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+            }
+        }
+    )
+    @patch("payments.views.check_khalti_payment_status")
+    def test_khalti_confirmation_email_sent_once(self, mock_status):
+        self.donation.khalti_pidx = "test-pidx"
+        self.donation.save()
+
+        mock_status.return_value = {
+            "pidx": "test-pidx",
+            "status": "Completed",
+            "total_amount": 103000,
+        }
+
+        mail.outbox.clear()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            for _ in range(2):
+                response = self.client.get(
+                    "/api/payments/khalti/verify/",
+                    {"pidx": "test-pidx"},
+                )
+                self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["donor@example.com"])
+        self.assertIn("Payment Confirmation", mail.outbox[0].subject)
 
 
 class StripePaymentTest(APITestCase):
@@ -255,3 +288,35 @@ class StripePaymentTest(APITestCase):
         self.assertEqual(self.donation.status, Donation.Status.SUCCESSFUL)
         self.assertEqual(reward.quantity_claimed, 1)
         self.assertEqual(reward.left, 0)
+
+    @override_settings(
+        MAILERS={
+            "default": {
+                "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+            }
+        }
+    )
+    @patch("payments.views.check_stripe_payment_status")
+    def test_confirmation_email_sent_once(self, mock_status):
+        mock_status.return_value = SimpleNamespace(
+            id="cs_test_123",
+            livemode=False,
+            payment_status="paid",
+            currency="usd",
+            amount_total=1000,
+            client_reference_id=str(self.donation.transaction_reference),
+        )
+
+        mail.outbox.clear()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            for _ in range(2):
+                response = self.client.get(
+                    "/api/payments/stripe/verify/",
+                    {"session_id": "cs_test_123"},
+                )
+                self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["stripe@example.com"])
+        self.assertIn("Payment Confirmation", mail.outbox[0].subject)

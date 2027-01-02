@@ -17,6 +17,8 @@ from .services import (
 
 import uuid
 
+from .email_services import send_payment_confirmation_email
+
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -152,6 +154,11 @@ def verify_khalti_payment(request):
             donation.status = Donation.Status.SUCCESSFUL
             donation.save(update_fields=["status"])
 
+            transaction.on_commit(
+                lambda: send_payment_confirmation_email(donation),
+                robust=True,
+            )
+
         elif donation.status != Donation.Status.SUCCESSFUL:
             return Response(
                 {"error": "Donation is not pending."},
@@ -282,6 +289,11 @@ def verify_stripe_payment(request):
 
             donation.status = Donation.Status.SUCCESSFUL
             donation.save(update_fields=["status"])
+
+            transaction.on_commit(
+                lambda: send_payment_confirmation_email(donation),
+                robust=True,
+            )
 
         elif donation.status != Donation.Status.SUCCESSFUL:
             return Response(
