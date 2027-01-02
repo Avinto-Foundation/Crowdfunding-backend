@@ -1,7 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from django.utils import timezone
 from rest_framework import serializers
-from .models import Donation
+from .models import Donation, RecurringDonation
 from core.models import PlatformSettings
 from campaigns.models import RewardTier
 
@@ -199,3 +199,49 @@ class DonationHistorySerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = fields
+
+
+class RecurringDonationSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = RecurringDonation
+        fields = [
+            "id",
+            "campaign",
+            "amount",
+            "frequency",
+            "payment_method",
+            "status",
+            "stripe_subscription_id",
+            "next_payment_date",
+            "created_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "status",
+            "stripe_subscription_id",
+            "next_payment_date",
+            "created_at",
+        ]
+
+    def validate_campaign(self, value):
+        if value.status != "approved":
+            raise serializers.ValidationError(
+                "You can only donate to approved campaigns."
+            )
+
+        if value.deadline and value.deadline < timezone.localdate():
+            raise serializers.ValidationError("This campaign has already expired.")
+
+        return value
+
+    def validate_amount(self, value):
+        settings = PlatformSettings.load()
+
+        if value < settings.minimum_donation_npr:
+            raise serializers.ValidationError(
+                f"Minimum donation is NPR {settings.minimum_donation_npr}."
+            )
+
+        return value

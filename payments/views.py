@@ -7,12 +7,13 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework import status
 
-from donations.models import Donation
+from donations.models import Donation, RecurringDonation
 from .services import (
     send_khalti_payment,
     check_khalti_payment_status,
     create_stripe_checkout_session,
     check_stripe_payment_status,
+    create_stripe_subscription_session,
 )
 
 import uuid
@@ -303,5 +304,138 @@ def verify_stripe_payment(request):
 
     return Response(
         {"message": "Payment confirmed."},
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def initiate_stripe_subscription(request, recurring_id):
+
+    recurring = get_object_or_404(
+        RecurringDonation,
+        id=recurring_id,
+        donor=request.user,
+    )
+
+    if recurring.payment_method != "stripe":
+        return Response(
+            {"error": "Invalid payment method."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if recurring.status != RecurringDonation.Status.PAUSED:
+        return Response(
+            {"error": "Subscription is not available for checkout."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if recurring.stripe_subscription_id:
+        return Response(
+            {"error": "Subscription already exists."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    success_url = (
+        request.build_absolute_uri("/api/payments/stripe/subscription/verify/")
+        + "?session_id={CHECKOUT_SESSION_ID}"
+    )
+
+    cancel_url = request.build_absolute_uri("/")
+
+    session = create_stripe_subscription_session(
+        recurring,
+        success_url,
+        cancel_url,
+    )
+
+    if session is None:
+        return Response(
+            {"error": "Stripe subscription checkout failed."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    recurring.stripe_session_id = session.id
+    recurring.save(update_fields=["stripe_session_id"])
+
+    return Response(
+        {
+            "payment_url": session.url,
+            "session_id": session.id,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["GET"])
+def verify_stripe_subscription(request):
+
+    session_id = request.query_params.get("session_id")
+
+    if not session_id:
+        return Response(
+            {"error": "Session ID is missing."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    recurring = get_object_or_404(
+        RecurringDonation,
+        stripe_session_id=session_id,
+        payment_method="stripe",
+    )
+
+    session = check_stripe_payment_status(session_id)
+
+    if session is None:
+        return Response(
+            {"error": "Unable to verify payment."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    if session.livemode or session.payment_status != "paid":
+        return Response(
+            {"error": "Payment not completed."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    expected_amount = int(recurring.stripe_amount_usd * 100)
+
+    if (
+        session.id != session_id
+        or session.mode != "subscription"
+        or session.currency != "usd"
+        or session.amount_total != expected_amount
+        or session.client_reference_id != str(recurring.pk)
+        or not session.subscription
+    ):
+        return Response(
+            {"error": "Payment details mismatch."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    with transaction.atomic():
+
+        recurring = RecurringDonation.objects.select_for_update().get(id=recurring.id)
+
+        if recurring.status == RecurringDonation.Status.CANCELLED:
+            return Response(
+                {"error": "Subscription is cancelled."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if recurring.status == RecurringDonation.Status.PAUSED:
+            recurring.stripe_subscription_id = session.subscription
+            recurring.status = RecurringDonation.Status.ACTIVE
+
+            recurring.save(
+                update_fields=[
+                    "stripe_subscription_id",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+    return Response(
+        {"message": "Subscription activated successfully."},
         status=status.HTTP_200_OK,
     )

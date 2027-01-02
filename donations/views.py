@@ -10,8 +10,9 @@ from .serializers import (
     DonationSerializer,
     DonationHistorySerializer,
     DonationReceiptSerializer,
+    RecurringDonationSerializer,
 )
-from .models import Donation
+from .models import Donation, RecurringDonation
 
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.decorators import permission_classes
@@ -126,4 +127,26 @@ def donation_receipt(request, pk):
     return Response(
         serializer.data,
         status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_recurring_donation(request):
+    serializer = RecurringDonationSerializer(data=request.data)
+
+    if serializer.is_valid():
+        donation = serializer.save(
+            donor=request.user,
+            status=RecurringDonation.Status.PAUSED,
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    return Response(
+        serializer.errors,
+        status=status.HTTP_400_BAD_REQUEST,
     )

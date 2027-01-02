@@ -157,3 +157,63 @@ def check_stripe_payment_status(session_id):
 
     except stripe.StripeError:
         return None
+
+
+def create_stripe_subscription_session(recurring_donation, success_url, cancel_url):
+    if not settings.STRIPE_SECRET_KEY:
+        return None
+
+    if not settings.STRIPE_SECRET_KEY.startswith("sk_test_"):
+        return None
+
+    usd_amount = convert_npr_to_usd(recurring_donation.amount)
+
+    if usd_amount < 1:
+        return None
+
+    intervals = {
+        "monthly": "month",
+        "yearly": "year",
+    }
+
+    interval = intervals.get(recurring_donation.frequency)
+
+    if not interval:
+        return None
+
+    try:
+        session = stripe.checkout.Session.create(
+            api_key=settings.STRIPE_SECRET_KEY,
+            mode="subscription",
+            payment_method_types=["card"],
+            line_items=[
+                {
+                    "price_data": {
+                        "currency": "usd",
+                        "product_data": {
+                            "name": recurring_donation.campaign.title,
+                        },
+                        "unit_amount": int(usd_amount * 100),
+                        "recurring": {
+                            "interval": interval,
+                        },
+                    },
+                    "quantity": 1,
+                }
+            ],
+            success_url=success_url,
+            cancel_url=cancel_url,
+            client_reference_id=str(recurring_donation.pk),
+            subscription_data={
+                "metadata": {
+                    "recurring_donation_id": str(recurring_donation.pk),
+                }
+            },
+        )
+
+        recurring_donation.stripe_amount_usd = usd_amount
+        recurring_donation.save(update_fields=["stripe_amount_usd"])
+        return session
+
+    except stripe.StripeError:
+        return None
