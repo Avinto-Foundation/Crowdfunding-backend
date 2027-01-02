@@ -22,4 +22,14 @@ urlpatterns = [
         views.verify_stripe_payment,
         name="verify-stripe-payment",
     ),
+    path(
+        "stripe/subscription/initiate/<int:recurring_id>/",
+        views.initiate_stripe_subscription,
+        name="initiate-stripe-subscription",
+    ),
+    path(
+        "stripe/subscription/verify/",
+        views.verify_stripe_subscription,
+        name="verify_stripe_subscription",
+    ),
 ]

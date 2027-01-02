@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from decimal import Decimal
 
 from campaigns.models import Campaign, RewardTier
-from donations.models import Donation
+from donations.models import Donation, RecurringDonation
 
 from datetime import timedelta
 from django.utils import timezone
@@ -479,3 +479,182 @@ class DonationHistoryReceiptTest(APITestCase):
         response = self.client.get(self.receipt_url)
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class RecurringDonationModelTest(TestCase):
+
+    def setUp(self):
+        self.donor = User.objects.create_user(
+            email="recurringdonor@test.com",
+            password="testpass123",
+            full_name="Test Donor",
+            role="donor",
+        )
+
+        self.organiser = User.objects.create_user(
+            email="organiser@test.com",
+            password="testpass123",
+            full_name="Test Organiser",
+            role="organisation",
+        )
+
+        self.campaign = Campaign.objects.create(
+            organiser=self.organiser,
+            title="Test Campaign",
+            story="Test campaign story",
+            category="education",
+            funding_model="flexible",
+            goal_amount=Decimal("5000.00"),
+            status="approved",
+        )
+
+    def test_recurring_donation_creation(self):
+        donation = RecurringDonation.objects.create(
+            donor=self.donor,
+            campaign=self.campaign,
+            amount=Decimal("500.00"),
+            frequency="monthly",
+        )
+
+        self.assertEqual(donation.amount, Decimal("500.00"))
+        self.assertEqual(donation.frequency, "monthly")
+        self.assertEqual(donation.status, "active")
+        self.assertEqual(donation.payment_method, "stripe")
+
+
+class RecurringDonationAPITest(APITestCase):
+
+    def setUp(self):
+        self.donor = User.objects.create_user(
+            email="recurringapi@test.com",
+            password="testpass123",
+            full_name="Test Donor",
+            role="donor",
+        )
+
+        self.organiser = User.objects.create_user(
+            email="organiserapi@test.com",
+            password="testpass123",
+            full_name="Test Organiser",
+            role="organisation",
+        )
+
+        self.campaign = Campaign.objects.create(
+            organiser=self.organiser,
+            title="Recurring API Campaign",
+            story="Test campaign story",
+            category="education",
+            funding_model="flexible",
+            goal_amount=Decimal("5000.00"),
+            status="approved",
+        )
+
+        self.url = "/api/donations/recurring/create/"
+
+    def test_create_recurring_donation(self):
+        self.client.force_authenticate(user=self.donor)
+
+        data = {
+            "campaign": self.campaign.id,
+            "amount": "500.00",
+            "frequency": "monthly",
+            "payment_method": "stripe",
+        }
+
+        response = self.client.post(self.url, data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["status"], "paused")
+
+        self.assertTrue(
+            RecurringDonation.objects.filter(
+                donor=self.donor,
+                campaign=self.campaign,
+            ).exists()
+        )
+
+    def test_unauthenticated_user_cannot_create(self):
+        data = {
+            "campaign": self.campaign.id,
+            "amount": "500.00",
+            "frequency": "monthly",
+            "payment_method": "stripe",
+        }
+
+        response = self.client.post(self.url, data, format="json")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.assertEqual(RecurringDonation.objects.count(), 0)
+
+    def test_rejects_amount_below_minimum(self):
+        self.client.force_authenticate(user=self.donor)
+
+        data = {
+            "campaign": self.campaign.id,
+            "amount": "0.01",
+            "frequency": "monthly",
+            "payment_method": "stripe",
+        }
+
+        response = self.client.post(self.url, data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("amount", response.data)
+        self.assertEqual(RecurringDonation.objects.count(), 0)
+
+    def test_rejects_unapproved_campaign(self):
+        self.client.force_authenticate(user=self.donor)
+
+        self.campaign.status = "pending"
+        self.campaign.save()
+
+        data = {
+            "campaign": self.campaign.id,
+            "amount": "500.00",
+            "frequency": "monthly",
+            "payment_method": "stripe",
+        }
+
+        response = self.client.post(self.url, data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("campaign", response.data)
+        self.assertEqual(RecurringDonation.objects.count(), 0)
+
+    def test_rejects_expired_campaign(self):
+        self.client.force_authenticate(user=self.donor)
+
+        self.campaign.deadline = timezone.localdate() - timedelta(days=1)
+        self.campaign.save()
+
+        data = {
+            "campaign": self.campaign.id,
+            "amount": "500.00",
+            "frequency": "monthly",
+            "payment_method": "stripe",
+        }
+
+        response = self.client.post(self.url, data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("campaign", response.data)
+        self.assertEqual(RecurringDonation.objects.count(), 0)
+
+    def test_rejects_invalid_frequency(self):
+        self.client.force_authenticate(user=self.donor)
+
+        data = {
+            "campaign": self.campaign.id,
+            "amount": "500.00",
+            "frequency": "daily",
+            "payment_method": "stripe",
+        }
+
+        response = self.client.post(self.url, data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("frequency", response.data)
+        self.assertEqual(RecurringDonation.objects.count(), 0)

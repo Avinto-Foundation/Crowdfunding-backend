@@ -107,3 +107,79 @@ class Donation(models.Model):
 
     def __str__(self):
         return f"{self.donor_name} - {self.campaign.title}"
+
+
+class RecurringDonation(models.Model):
+
+    class Frequency(models.TextChoices):
+        MONTHLY = "monthly", "Monthly"
+        YEARLY = "yearly", "Yearly"
+
+    donor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="recurring_donations",
+    )
+
+    campaign = models.ForeignKey(
+        "campaigns.Campaign",
+        on_delete=models.CASCADE,
+        related_name="recurring_donations",
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+    )
+
+    frequency = models.CharField(
+        max_length=10,
+        choices=Frequency.choices,
+        default=Frequency.MONTHLY,
+    )
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        PAUSED = "paused", "Paused"
+        CANCELLED = "cancelled", "Cancelled"
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+
+    stripe_session_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    stripe_amount_usd = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0.00,
+    )
+
+    stripe_subscription_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    payment_method = models.CharField(
+        max_length=20,
+        choices=[
+            ("stripe", "Stripe"),
+            ("khalti", "Khalti"),
+        ],
+        default="stripe",
+    )
+
+    next_payment_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
